@@ -5,6 +5,8 @@ https://github.com/spatialaudio/python-pa-ringbuffer
 """
 __version__ = '0.1.4'
 
+import threading as _threading
+
 
 def cdef():
     """Return C declarations needed by CFFI."""
@@ -65,7 +67,12 @@ class _RingBufferBase(object):
 
     This only works when there is a single reader and a single writer
     (i.e. one thread or callback writes to the ring buffer, another
-    thread or callback reads from it).
+    thread or callback reads from it).  On the Python side,
+    :meth:`write` and :meth:`read`/:meth:`readinto` use locks, so they
+    can be called from several Python threads at once.  This is not the
+    case for :meth:`get_write_buffers`/:meth:`advance_write_index` and
+    :meth:`get_read_buffers`/:meth:`advance_read_index`, which must be
+    used by only one thread at a time.
 
     This ring buffer is *not* appropriate for passing data from one
     Python thread to another Python thread.  For this, the `queue.Queue`
@@ -108,6 +115,8 @@ class _RingBufferBase(object):
         if res != 0:
             assert res == -1
             raise ValueError('size must be a power of 2')
+        self._read_lock = _threading.Lock()
+        self._write_lock = _threading.Lock()
 
     def flush(self):
         """Reset buffer to empty.
@@ -149,7 +158,8 @@ class _RingBufferBase(object):
             size, rest = divmod(self._ffi.sizeof(data), self.elementsize)
             if rest:
                 raise ValueError('data size must be multiple of elementsize')
-        return self._lib.PaUtil_WriteRingBuffer(self._ptr, data, size)
+        with self._write_lock:
+            return self._lib.PaUtil_WriteRingBuffer(self._ptr, data, size)
 
     def read(self, size=-1):
         """Read data from the ring buffer into a new buffer.
@@ -189,7 +199,8 @@ class _RingBufferBase(object):
         size, rest = divmod(self._ffi.sizeof(data), self.elementsize)
         if rest:
             raise ValueError('data size must be multiple of elementsize')
-        return self._lib.PaUtil_ReadRingBuffer(self._ptr, data, size)
+        with self._read_lock:
+            return self._lib.PaUtil_ReadRingBuffer(self._ptr, data, size)
 
     def get_write_buffers(self, size):
         """Get buffer(s) to which we can write data.

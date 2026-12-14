@@ -1,3 +1,7 @@
+unreleased:
+ * Make ``write()``, ``read()`` and ``readinto()`` safe to call from
+   several Python threads at once
+
 0.1.4 (2020-08-27):
  * Minor documentation update
 
